@@ -1,0 +1,6 @@
+{
+  "name": "AI Trading Center",
+  "description": "AI Trading Command Center with 11 collaborative AI agents, real-time market feeds, multi-timeframe technical charts, scanner, risk management, and backtesting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
