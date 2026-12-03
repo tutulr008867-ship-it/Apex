@@ -1,5 +1,6 @@
 package com.example.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.model.AgentRole
 import com.example.model.AiAgentReport
@@ -11,6 +12,7 @@ import com.example.model.SignalAction
 import com.example.model.TechnicalSnapshot
 import com.example.model.TradingSignal
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -52,7 +54,10 @@ data class MultiAgentConsensusOutput(
     val signal: TradingSignal
 )
 
-class AgentOrchestratorRepository {
+class AgentOrchestratorRepository(
+    context: Context
+) {
+    private val appContext = context.applicationContext
 
     private val agentReportItemSchema = Schema.obj(
         properties = mapOf(
@@ -147,6 +152,14 @@ class AgentOrchestratorRepository {
         isEmergencyStopped: Boolean,
         latestBacktest: BacktestReport?
     ): MultiAgentConsensusOutput {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            val initialized = FirebaseApp.initializeApp(appContext)
+            if (initialized == null) {
+                throw IllegalStateException(
+                    "Firebase is not configured in this APK build (google-services.json missing). Rebuild from AI Studio or ensure app/google-services.json is included."
+                )
+            }
+        }
         val dailyLossPct = if (accountEquity > 0) (-dailyPnl / accountEquity) * 100.0 else 0.0
         val riskVetoReasons = buildList {
             if (isEmergencyStopped) add("Emergency STOP ALL is active")

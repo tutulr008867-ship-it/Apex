@@ -79,7 +79,7 @@ class TradingCommandViewModel(application: Application) : AndroidViewModel(appli
     private val prefsStore = TradingPreferencesStore(application)
     private val credentialStore = SecureCredentialStore(application)
     private val marketRepo = MarketDataRepository()
-    private val aiOrchestrator = AgentOrchestratorRepository()
+    private val aiOrchestrator = AgentOrchestratorRepository(application)
 
     val quotes: StateFlow<Map<String, MarketQuote>> = marketRepo.quotes
     val apiHealth: StateFlow<ApiHealthStatus> = marketRepo.apiHealth
