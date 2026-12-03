@@ -26,33 +26,8 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Configure Maven Central Mirror (Avoid 429 Rate Limits)
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          gradle.settingsEvaluated { settings ->
-            settings.pluginManagement {
-              repositories {
-                maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                google()
-                mavenCentral()
-                gradlePluginPortal()
-              }
-            }
-          }
-          allprojects {
-            buildscript {
-              repositories {
-                maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                google()
-                mavenCentral()
-              }
-            }
-          }
-          EOF
-
       - name: Ensure .env exists
-        run: cp -n .env.example .env || touch .env
+        run: '[ -f .env ] || cp .env.example .env || touch .env'
 
       - name: Run Unit & Robolectric Tests
         run: gradle :app:testDebugUnitTest --no-daemon
@@ -75,24 +50,8 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Configure Maven Central Mirror (Avoid 429 Rate Limits)
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          gradle.settingsEvaluated { settings ->
-            settings.pluginManagement {
-              repositories {
-                maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                google()
-                mavenCentral()
-                gradlePluginPortal()
-              }
-            }
-          }
-          EOF
-
       - name: Ensure .env exists
-        run: cp -n .env.example .env || touch .env
+        run: '[ -f .env ] || cp .env.example .env || touch .env'
 
       - name: Compile Kotlin & Run Lint
         run: gradle :app:compileDebugKotlin :app:lintDebug --no-daemon
@@ -116,24 +75,8 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Configure Maven Central Mirror (Avoid 429 Rate Limits)
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          gradle.settingsEvaluated { settings ->
-            settings.pluginManagement {
-              repositories {
-                maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                google()
-                mavenCentral()
-                gradlePluginPortal()
-              }
-            }
-          }
-          EOF
-
       - name: Ensure .env exists
-        run: cp -n .env.example .env || touch .env
+        run: '[ -f .env ] || cp .env.example .env || touch .env'
 
       - name: Restore or Generate Debug Keystore
         run: |
@@ -155,18 +98,22 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Build Signed Release AAB (when keystore secret configured)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE_PATH"
-          gradle :app:bundleRelease --no-daemon
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            gradle :app:bundleRelease --no-daemon
+          else
+            echo "RELEASE_KEYSTORE_BASE64 secret not set; skipping signed release AAB."
+          fi
 
       - name: Upload Release AAB Artifact
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: ai-trading-command-center-release-aab
           path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: ignore
