@@ -30,7 +30,7 @@ jobs:
         run: '[ -f .env ] || cp .env.example .env || touch .env'
 
       - name: Run Unit & Robolectric Tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: gradle :app:testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g"
 
   lint:
     name: Android Lint & Compile Check
