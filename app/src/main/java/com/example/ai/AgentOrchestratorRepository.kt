@@ -172,24 +172,45 @@ class AgentOrchestratorRepository(
         prompt: String,
         thinkingLevel: String?
     ): String = withContext(Dispatchers.IO) {
+        val cleanedKey = apiKey.trim()
         val bodyJson = buildDirectGeminiRequestJson(prompt, thinkingLevel)
-        val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent")
-            .addHeader("x-goog-api-key", apiKey.trim())
-            .addHeader("Content-Type", "application/json")
-            .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
+        val endpoints = if (cleanedKey.startsWith("AQ.")) {
+            listOf(
+                "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent",
+                "https://aiplatform.googleapis.com/v1/publishers/google/models/$modelName:generateContent"
+            )
+        } else {
+            listOf(
+                "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent"
+            )
+        }
 
-        httpClient.newCall(request).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
+        var lastError: DirectGeminiHttpException? = null
+        for ((idx, endpoint) in endpoints.withIndex()) {
+            val request = Request.Builder()
+                .url(endpoint)
+                .addHeader("x-goog-api-key", cleanedKey)
+                .addHeader("Content-Type", "application/json")
+                .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            httpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    return@withContext extractDirectGeminiResponseText(raw)
+                }
                 val apiMsg = runCatching {
                     JSONObject(raw).optJSONObject("error")?.optString("message")
                 }.getOrNull().orEmpty().ifBlank { "HTTP ${resp.code}" }
-                throw DirectGeminiHttpException(resp.code, apiMsg)
+                val err = DirectGeminiHttpException(resp.code, apiMsg)
+                lastError = err
+                val canTryNextEndpoint = idx < endpoints.lastIndex && (resp.code == 401 || resp.code == 403 || resp.code == 404)
+                if (!canTryNextEndpoint) {
+                    throw err
+                }
             }
-            extractDirectGeminiResponseText(raw)
         }
+        throw (lastError ?: DirectGeminiHttpException(500, "Gemini request failed"))
     }
 
     private suspend fun runDirectGeminiWithFallback(apiKey: String, prompt: String): String {

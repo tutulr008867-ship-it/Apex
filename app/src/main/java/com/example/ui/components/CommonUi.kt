@@ -370,7 +370,7 @@ fun EnterGeminiApiKeyDialog(
                 OutlinedTextField(
                     value = keyInput,
                     onValueChange = { keyInput = it },
-                    label = { Text("Gemini API Key (AIza...)") },
+                    label = { Text("Gemini API Key (AQ... or AIza...)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("gemini_api_key_dialog_input")
                 )
