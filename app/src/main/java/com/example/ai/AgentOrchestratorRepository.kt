@@ -152,13 +152,13 @@ class AgentOrchestratorRepository(
         isEmergencyStopped: Boolean,
         latestBacktest: BacktestReport?
     ): MultiAgentConsensusOutput {
-        if (FirebaseApp.getApps(appContext).isEmpty()) {
-            val initialized = FirebaseApp.initializeApp(appContext)
-            if (initialized == null) {
-                throw IllegalStateException(
-                    "Firebase is not configured in this APK build (google-services.json missing). Rebuild from AI Studio or ensure app/google-services.json is included."
-                )
-            }
+        val wasEmpty = FirebaseApp.getApps(appContext).isEmpty()
+        FirebaseConfigImporter.ensureFirebaseInitialized(appContext)
+            ?: throw IllegalStateException(
+                "Firebase is not configured in this APK build (google-services.json missing). Download APK from AI Studio, add app/google-services.json to GitHub, or import google-services.json below."
+            )
+        if (wasEmpty) {
+            configureAppCheck(appContext, null)
         }
         val dailyLossPct = if (accountEquity > 0) (-dailyPnl / accountEquity) * 100.0 else 0.0
         val riskVetoReasons = buildList {

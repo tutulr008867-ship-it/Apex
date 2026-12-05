@@ -24,12 +24,21 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.WorkOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +52,10 @@ import androidx.compose.ui.unit.sp
 import com.example.model.SignalAction
 import com.example.ui.theme.BearRed
 import com.example.ui.theme.BearRedContainer
+import com.example.ui.theme.BgBlack
 import com.example.ui.theme.BgNavy
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.BullGreen
 import com.example.ui.theme.BullGreenBright
 import com.example.ui.theme.BullGreenContainer
@@ -283,4 +295,54 @@ fun formatTimeShort(timestampMs: Long): String {
 fun formatDateTimeShort(timestampMs: Long): String {
     if (timestampMs <= 0L) return "--"
     return SimpleDateFormat("MMM dd, HH:mm", Locale.US).format(Date(timestampMs))
+}
+
+@Composable
+fun PasteGoogleServicesJsonDialog(
+    onDismiss: () -> Unit,
+    onConfirmJson: (String) -> Unit
+) {
+    var jsonInput by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardNavy,
+        title = {
+            Text("Paste google-services.json", color = TextPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Copy the contents of app/google-services.json from AI Studio and paste below:",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = jsonInput,
+                    onValueChange = { jsonInput = it },
+                    label = { Text("google-services.json content") },
+                    minLines = 5,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth().testTag("paste_google_services_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirmJson(jsonInput)
+                    onDismiss()
+                },
+                enabled = jsonInput.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack),
+                modifier = Modifier.testTag("confirm_paste_google_services_btn")
+            ) {
+                Text("Apply", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
 }

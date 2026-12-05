@@ -100,4 +100,39 @@ class ExampleRobolectricTest {
     assertEquals(59275.0, btcKraken!!.bid, 0.01)
     assertEquals(59280.0, btcKraken.ask, 0.01)
   }
+
+  @Test
+  fun firebaseConfigImporter_parsesAndValidatesGoogleServicesJson() {
+    val sampleJson = """
+      {
+        "project_info": {
+          "project_number": "1234567890",
+          "project_id": "sample-trading-project",
+          "storage_bucket": "sample-trading-project.firebasestorage.app"
+        },
+        "client": [
+          {
+            "client_info": {
+              "mobilesdk_app_id": "1:1234567890:android:abcdef123456",
+              "android_client_info": {
+                "package_name": "com.aistudio.aitrading.vqrmzt"
+              }
+            },
+            "api_key": [
+              { "current_key": "synthetic-test-placeholder-key" }
+            ]
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val parsed = com.example.ai.FirebaseConfigImporter.parseGoogleServicesJson(
+      sampleJson,
+      "com.aistudio.aitrading.vqrmzt"
+    )
+    assertEquals("sample-trading-project", parsed.projectId)
+    assertEquals("1:1234567890:android:abcdef123456", parsed.applicationId)
+    assertEquals("synthetic-test-placeholder-key", parsed.apiKey)
+    assertEquals("1234567890", parsed.gcmSenderId)
+  }
 }

@@ -106,6 +106,15 @@ jobs:
           fi
           if [ ! -f app/google-services.json ]; then
             echo "::warning::app/google-services.json is missing; Firebase AI Agents will require it to initialize."
+            {
+              echo "### ⚠️ Firebase AI Agents Not Bundled"
+              echo "This APK was built without \`app/google-services.json\` because AI Studio does not push that file to GitHub."
+              echo ""
+              echo "To enable the **11 AI Agents**:"
+              echo "1. Download/build the APK from **AI Studio** (Settings → Generate APK), **OR**"
+              echo "2. Copy \`app/google-services.json\` from AI Studio and import it inside the app (**AI Agents → Paste JSON** or **Settings → Paste JSON**), **OR**"
+              echo "3. Add \`app/google-services.json\` (or \`GOOGLE_SERVICES_JSON_BASE64\` secret) to this GitHub repository."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Restore or Generate Debug Keystore

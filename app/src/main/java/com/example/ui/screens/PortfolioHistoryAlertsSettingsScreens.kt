@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,6 +72,7 @@ import com.example.model.SignalAction
 import com.example.ui.components.AppRoutes
 import com.example.ui.components.LiveStatusDot
 import com.example.ui.components.MonoValueText
+import com.example.ui.components.PasteGoogleServicesJsonDialog
 import com.example.ui.components.SignalPillBadge
 import com.example.ui.components.SubScreenTopBar
 import com.example.ui.components.TradingCard
@@ -380,8 +382,11 @@ fun NotificationsScreen(
 fun SettingsAndConnectionsScreen(
     apiConfig: ApiConnectionConfig,
     apiHealth: ApiHealthStatus,
+    isFirebaseConfigured: Boolean = true,
     onBack: () -> Unit,
-    onSaveConfig: (ApiConnectionConfig) -> Unit
+    onSaveConfig: (ApiConnectionConfig) -> Unit,
+    onImportGoogleServicesJson: (String) -> Unit = {},
+    onImportGoogleServicesUri: (Uri) -> Unit = {}
 ) {
     var binanceKey by remember(apiConfig) { mutableStateOf(apiConfig.binanceApiKey) }
     var binanceSecret by remember(apiConfig) { mutableStateOf(apiConfig.binanceApiSecret) }
@@ -392,6 +397,22 @@ fun SettingsAndConnectionsScreen(
     var stockKey by remember(apiConfig) { mutableStateOf(apiConfig.stockApiKey) }
     var stockSecret by remember(apiConfig) { mutableStateOf(apiConfig.stockApiSecret) }
     var tvEnabled by remember(apiConfig) { mutableStateOf(apiConfig.tradingViewWidgetEnabled) }
+    var showPasteFirebaseDialog by remember { mutableStateOf(false) }
+
+    val jsonPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportGoogleServicesUri(uri)
+        }
+    }
+
+    if (showPasteFirebaseDialog) {
+        PasteGoogleServicesJsonDialog(
+            onDismiss = { showPasteFirebaseDialog = false },
+            onConfirmJson = onImportGoogleServicesJson
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -422,6 +443,55 @@ fun SettingsAndConnectionsScreen(
                             isLive = apiHealth.binanceConnected || apiHealth.multiAssetFeedConnected,
                             label = apiHealth.statusNote
                         )
+                    }
+                }
+            }
+
+            item {
+                TradingCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = if (isFirebaseConfigured) BullGreenBright else BearRed
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Firebase AI Logic (11 Agents)", color = GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            LiveStatusDot(
+                                isLive = isFirebaseConfigured,
+                                label = if (isFirebaseConfigured) "Configured" else "Missing JSON"
+                            )
+                        }
+                        Text(
+                            text = if (isFirebaseConfigured) {
+                                "Firebase config is active for the 11 AI Trading Agents."
+                            } else {
+                                "This APK was built without app/google-services.json. Import or paste google-services.json to enable the 11 AI Agents."
+                            },
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { jsonPickerLauncher.launch(arrayOf("application/json", "*/*")) },
+                                modifier = Modifier.weight(1f).testTag("settings_pick_firebase_json_btn"),
+                                border = BorderStroke(1.dp, GoldPrimary)
+                            ) {
+                                Text("Pick JSON File", color = GoldPrimary, fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = { showPasteFirebaseDialog = true },
+                                modifier = Modifier.weight(1f).testTag("settings_paste_firebase_json_btn"),
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack)
+                            ) {
+                                Text("Paste JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

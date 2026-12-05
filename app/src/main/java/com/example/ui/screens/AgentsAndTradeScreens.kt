@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +72,7 @@ import com.example.ui.components.AppRoutes
 import com.example.ui.components.LiveStatusDot
 import com.example.ui.components.MiniSparklineChart
 import com.example.ui.components.MonoValueText
+import com.example.ui.components.PasteGoogleServicesJsonDialog
 import com.example.ui.components.SignalPillBadge
 import com.example.ui.components.TradingCard
 import com.example.ui.theme.BearRed
@@ -97,9 +101,26 @@ fun ElevenAiAgentsScreen(
     isEmergencyStopped: Boolean,
     onBack: () -> Unit,
     onRunElevenAgents: (String, Timeframe) -> Unit,
-    onEmergencyStopAll: () -> Unit
+    onEmergencyStopAll: () -> Unit,
+    onImportGoogleServicesJson: (String) -> Unit = {},
+    onImportGoogleServicesUri: (Uri) -> Unit = {}
 ) {
     var expandedAgentIndex by remember { mutableStateOf<Int?>(AgentRole.CHIEF_AI.index) }
+    var showPasteJsonDialog by remember { mutableStateOf(false) }
+    val jsonPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportGoogleServicesUri(uri)
+        }
+    }
+
+    if (showPasteJsonDialog) {
+        PasteGoogleServicesJsonDialog(
+            onDismiss = { showPasteJsonDialog = false },
+            onConfirmJson = onImportGoogleServicesJson
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -151,11 +172,33 @@ fun ElevenAiAgentsScreen(
         }
 
         if (state.errorMessage != null) {
+            val isMissingFirebase = state.errorMessage.contains("google-services.json", ignoreCase = true)
             item {
                 TradingCard(modifier = Modifier.fillMaxWidth(), borderColor = BearRed, containerColor = BearRedContainer) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Agent Error", color = BearRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(state.errorMessage, color = TextPrimary, fontSize = 12.sp)
+                        if (isMissingFirebase) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { jsonPickerLauncher.launch(arrayOf("application/json", "*/*")) },
+                                    modifier = Modifier.weight(1f).testTag("agents_pick_json_btn"),
+                                    border = BorderStroke(1.dp, GoldPrimary)
+                                ) {
+                                    Text("Pick JSON File", color = GoldPrimary, fontSize = 12.sp)
+                                }
+                                Button(
+                                    onClick = { showPasteJsonDialog = true },
+                                    modifier = Modifier.weight(1f).testTag("agents_paste_json_btn"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack)
+                                ) {
+                                    Text("Paste JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -90,6 +90,7 @@ fun TradingCommandApp(
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val unreadCount by viewModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val apiConfig by viewModel.apiConfig.collectAsStateWithLifecycle()
+    val isFirebaseConfigured by viewModel.isFirebaseConfigured.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val liveClockMs by viewModel.liveClockMs.collectAsStateWithLifecycle()
 
@@ -241,7 +242,9 @@ fun TradingCommandApp(
                         isEmergencyStopped = persistedState.isEmergencyStopped,
                         onBack = { navController.popBackStack() },
                         onRunElevenAgents = { sym, tf -> viewModel.runElevenAiAgents(sym, tf) },
-                        onEmergencyStopAll = { viewModel.triggerEmergencyStopAll() }
+                        onEmergencyStopAll = { viewModel.triggerEmergencyStopAll() },
+                        onImportGoogleServicesJson = { viewModel.importGoogleServicesJson(it) },
+                        onImportGoogleServicesUri = { viewModel.importGoogleServicesFromUri(it) }
                     )
                 }
 
@@ -317,8 +320,11 @@ fun TradingCommandApp(
                     SettingsAndConnectionsScreen(
                         apiConfig = apiConfig,
                         apiHealth = apiHealth,
+                        isFirebaseConfigured = isFirebaseConfigured,
                         onBack = { navController.popBackStack() },
-                        onSaveConfig = { viewModel.saveApiConfig(it) }
+                        onSaveConfig = { viewModel.saveApiConfig(it) },
+                        onImportGoogleServicesJson = { viewModel.importGoogleServicesJson(it) },
+                        onImportGoogleServicesUri = { viewModel.importGoogleServicesFromUri(it) }
                     )
                 }
 

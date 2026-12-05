@@ -1,10 +1,12 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AgentOrchestratorRepository
+import com.example.ai.FirebaseConfigImporter
 import com.example.data.backtest.BacktestEngine
 import com.example.data.local.BacktestRecordEntity
 import com.example.data.local.NotificationEntity
@@ -80,6 +82,11 @@ class TradingCommandViewModel(application: Application) : AndroidViewModel(appli
     private val credentialStore = SecureCredentialStore(application)
     private val marketRepo = MarketDataRepository()
     private val aiOrchestrator = AgentOrchestratorRepository(application)
+
+    private val _isFirebaseConfigured = MutableStateFlow(
+        FirebaseConfigImporter.isFirebaseConfigured(application)
+    )
+    val isFirebaseConfigured: StateFlow<Boolean> = _isFirebaseConfigured.asStateFlow()
 
     val quotes: StateFlow<Map<String, MarketQuote>> = marketRepo.quotes
     val apiHealth: StateFlow<ApiHealthStatus> = marketRepo.apiHealth
@@ -869,6 +876,29 @@ class TradingCommandViewModel(application: Application) : AndroidViewModel(appli
             staleSec = persistedState.value.riskSettings.staleDataThresholdSec
         )
         _statusBanner.value = "API credentials encrypted & saved in Android Keystore."
+    }
+
+    fun importGoogleServicesJson(rawJson: String) {
+        val result = FirebaseConfigImporter.saveAndInitialize(getApplication(), rawJson)
+        result.fold(
+            onSuccess = { projectId ->
+                _isFirebaseConfigured.value = true
+                _agentOrchestration.value = _agentOrchestration.value.copy(errorMessage = null)
+                _statusBanner.value = "Firebase config imported ($projectId). Tap Analyze to run 11 AI Agents."
+            },
+            onFailure = { err ->
+                _statusBanner.value = "Invalid google-services.json: ${err.message}"
+            }
+        )
+    }
+
+    fun importGoogleServicesFromUri(uri: Uri) {
+        FirebaseConfigImporter.readUriText(getApplication(), uri).fold(
+            onSuccess = { text -> importGoogleServicesJson(text) },
+            onFailure = { err ->
+                _statusBanner.value = "Could not read file: ${err.message}"
+            }
+        )
     }
 
     fun runBacktest(config: BacktestConfig) {
