@@ -23,14 +23,25 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "AgentOrchestrator"
+private const val PRIMARY_MODEL = "gemini-4-hydrogen"
+private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 
@@ -54,10 +65,23 @@ data class MultiAgentConsensusOutput(
     val signal: TradingSignal
 )
 
+private class DirectGeminiHttpException(
+    val code: Int,
+    override val message: String
+) : Exception(message)
+
 class AgentOrchestratorRepository(
     context: Context
 ) {
     private val appContext = context.applicationContext
+
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(35, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val agentReportItemSchema = Schema.obj(
         properties = mapOf(
@@ -102,14 +126,14 @@ class AgentOrchestratorRepository(
 
     private val primaryModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
+            modelName = PRIMARY_MODEL,
             generationConfig = buildConfig(ThinkingLevel.LOW)
         )
     }
 
     private val fallbackModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.5-flash-lite",
+            modelName = FALLBACK_MODEL,
             generationConfig = buildConfig(ThinkingLevel.MINIMAL)
         )
     }
@@ -142,6 +166,87 @@ class AgentOrchestratorRepository(
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
+    private suspend fun callDirectGeminiModel(
+        apiKey: String,
+        modelName: String,
+        prompt: String,
+        thinkingLevel: String?
+    ): String = withContext(Dispatchers.IO) {
+        val bodyJson = buildDirectGeminiRequestJson(prompt, thinkingLevel)
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent")
+            .addHeader("x-goog-api-key", apiKey.trim())
+            .addHeader("Content-Type", "application/json")
+            .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        httpClient.newCall(request).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val apiMsg = runCatching {
+                    JSONObject(raw).optJSONObject("error")?.optString("message")
+                }.getOrNull().orEmpty().ifBlank { "HTTP ${resp.code}" }
+                throw DirectGeminiHttpException(resp.code, apiMsg)
+            }
+            extractDirectGeminiResponseText(raw)
+        }
+    }
+
+    private suspend fun runDirectGeminiWithFallback(apiKey: String, prompt: String): String {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) {
+                callDirectGeminiModel(
+                    apiKey = apiKey,
+                    modelName = PRIMARY_MODEL,
+                    prompt = prompt,
+                    thinkingLevel = "LOW"
+                )
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Direct primary model timed out; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DirectGeminiHttpException) {
+            if (e.code == 401 || e.code == 403) {
+                throw IllegalStateException("Invalid or unauthorized Gemini API key: ${e.message}")
+            }
+            val msgLower = e.message.lowercase()
+            val canFallback = e.code == 404 ||
+                e.code == 429 ||
+                e.code >= 500 ||
+                (e.code == 400 && ("not found" in msgLower || "unsupported" in msgLower || "thinking" in msgLower))
+            if (!canFallback) {
+                throw IllegalStateException("Gemini API error (${e.code}): ${e.message}")
+            }
+            Log.w(TAG, "Direct primary model failed (${e.code}); falling back", e)
+        } catch (e: IOException) {
+            Log.w(TAG, "Direct primary network error; falling back", e)
+        }
+
+        return withTimeout(FALLBACK_TIMEOUT_MS) {
+            try {
+                callDirectGeminiModel(
+                    apiKey = apiKey,
+                    modelName = FALLBACK_MODEL,
+                    prompt = prompt,
+                    thinkingLevel = "MINIMAL"
+                )
+            } catch (e: DirectGeminiHttpException) {
+                if (e.code == 400 && "thinking" in e.message.lowercase()) {
+                    callDirectGeminiModel(
+                        apiKey = apiKey,
+                        modelName = FALLBACK_MODEL,
+                        prompt = prompt,
+                        thinkingLevel = null
+                    )
+                } else {
+                    throw IllegalStateException("Gemini API error (${e.code}): ${e.message}")
+                }
+            }
+        }
+    }
+
     suspend fun evaluateElevenAgents(
         quote: MarketQuote,
         technical: TechnicalSnapshot,
@@ -150,16 +255,23 @@ class AgentOrchestratorRepository(
         accountEquity: Double,
         dailyPnl: Double,
         isEmergencyStopped: Boolean,
-        latestBacktest: BacktestReport?
+        latestBacktest: BacktestReport?,
+        geminiApiKey: String = ""
     ): MultiAgentConsensusOutput {
-        val wasEmpty = FirebaseApp.getApps(appContext).isEmpty()
-        FirebaseConfigImporter.ensureFirebaseInitialized(appContext)
-            ?: throw IllegalStateException(
-                "Firebase is not configured in this APK build (google-services.json missing). Download APK from AI Studio, add app/google-services.json to GitHub, or import google-services.json below."
-            )
-        if (wasEmpty) {
-            configureAppCheck(appContext, null)
+        val cleanedKey = geminiApiKey.trim()
+        val useDirectKey = cleanedKey.isNotEmpty()
+
+        if (!useDirectKey) {
+            val wasEmpty = FirebaseApp.getApps(appContext).isEmpty()
+            FirebaseConfigImporter.ensureFirebaseInitialized(appContext)
+                ?: throw IllegalStateException(
+                    "AI Agents need a Gemini API Key (no google-services.json required) or google-services.json. Tap 'Enter Gemini API Key' below."
+                )
+            if (wasEmpty) {
+                configureAppCheck(appContext, null)
+            }
         }
+
         val dailyLossPct = if (accountEquity > 0) (-dailyPnl / accountEquity) * 100.0 else 0.0
         val riskVetoReasons = buildList {
             if (isEmergencyStopped) add("Emergency STOP ALL is active")
@@ -211,12 +323,16 @@ class AgentOrchestratorRepository(
             }
         }
 
-        val jsonString = runWithFallback { model ->
-            val buffer = StringBuilder()
-            model.generateContentStream(prompt).collect { chunk ->
-                buffer.append(chunk.text.orEmpty())
+        val jsonString = if (useDirectKey) {
+            runDirectGeminiWithFallback(cleanedKey, prompt)
+        } else {
+            runWithFallback { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
             }
-            buffer.toString()
         }
 
         if (jsonString.isBlank()) {
@@ -303,7 +419,7 @@ class AgentOrchestratorRepository(
             } else {
                 "Rejected by Risk Agent: ${riskVetoReasons.joinToString("; ")}"
             },
-            sourceTag = "11 AI Agents"
+            sourceTag = if (useDirectKey) "11 AI Agents (Gemini Key)" else "11 AI Agents"
         )
 
         return MultiAgentConsensusOutput(
@@ -319,6 +435,89 @@ class AgentOrchestratorRepository(
             "SELL" -> SignalAction.SELL
             "HOLD" -> SignalAction.HOLD
             else -> SignalAction.NO_TRADE
+        }
+    }
+
+    companion object {
+        internal fun buildDirectGeminiRequestJson(prompt: String, thinkingLevel: String?): String {
+            val actionEnum = JSONArray(listOf("BUY", "SELL", "HOLD", "NO_TRADE"))
+            val agentProperties = JSONObject()
+                .put("agentIndex", JSONObject().put("type", "INTEGER"))
+                .put("stance", JSONObject().put("type", "STRING").put("enum", actionEnum))
+                .put("confidence", JSONObject().put("type", "INTEGER"))
+                .put("summary", JSONObject().put("type", "STRING"))
+                .put("keyMetric", JSONObject().put("type", "STRING"))
+
+            val agentItemSchema = JSONObject()
+                .put("type", "OBJECT")
+                .put("properties", agentProperties)
+                .put("required", JSONArray(listOf("agentIndex", "stance", "confidence", "summary", "keyMetric")))
+
+            val consensusProperties = JSONObject()
+                .put("finalAction", JSONObject().put("type", "STRING").put("enum", actionEnum))
+                .put("finalConfidence", JSONObject().put("type", "INTEGER"))
+                .put("marketDirection", JSONObject().put("type", "STRING"))
+                .put("technicalExplanation", JSONObject().put("type", "STRING"))
+                .put("fundamentalNewsImpact", JSONObject().put("type", "STRING"))
+                .put("invalidationConditions", JSONObject().put("type", "STRING"))
+                .put("chiefSummary", JSONObject().put("type", "STRING"))
+                .put("agents", JSONObject().put("type", "ARRAY").put("items", agentItemSchema))
+
+            val responseSchema = JSONObject()
+                .put("type", "OBJECT")
+                .put("properties", consensusProperties)
+                .put(
+                    "required",
+                    JSONArray(
+                        listOf(
+                            "finalAction",
+                            "finalConfidence",
+                            "marketDirection",
+                            "technicalExplanation",
+                            "fundamentalNewsImpact",
+                            "invalidationConditions",
+                            "chiefSummary",
+                            "agents"
+                        )
+                    )
+                )
+
+            val genConfig = JSONObject()
+                .put("responseMimeType", "application/json")
+                .put("responseSchema", responseSchema)
+                .put("maxOutputTokens", 8192)
+            if (!thinkingLevel.isNullOrBlank()) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+            }
+
+            val contents = JSONArray().put(
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(JSONObject().put("text", prompt))
+                )
+            )
+
+            return JSONObject()
+                .put("contents", contents)
+                .put("generationConfig", genConfig)
+                .toString()
+        }
+
+        internal fun extractDirectGeminiResponseText(rawBody: String): String {
+            val root = JSONObject(rawBody)
+            val candidates = root.optJSONArray("candidates") ?: return ""
+            if (candidates.length() == 0) return ""
+            val parts = candidates.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?: return ""
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
+                sb.append(part.optString("text", ""))
+            }
+            return sb.toString().trim()
         }
     }
 }

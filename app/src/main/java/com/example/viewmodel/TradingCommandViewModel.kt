@@ -541,7 +541,8 @@ class TradingCommandViewModel(application: Application) : AndroidViewModel(appli
                     accountEquity = currentAccountEquity(),
                     dailyPnl = dailyPnl,
                     isEmergencyStopped = state.isEmergencyStopped,
-                    latestBacktest = latestBt
+                    latestBacktest = latestBt,
+                    geminiApiKey = _apiConfig.value.geminiApiKey
                 )
 
                 _agentOrchestration.value = AiOrchestrationState(
@@ -876,6 +877,19 @@ class TradingCommandViewModel(application: Application) : AndroidViewModel(appli
             staleSec = persistedState.value.riskSettings.staleDataThresholdSec
         )
         _statusBanner.value = "API credentials encrypted & saved in Android Keystore."
+    }
+
+    fun saveGeminiApiKey(rawKey: String) {
+        val cleaned = rawKey.trim()
+        val updated = _apiConfig.value.copy(geminiApiKey = cleaned)
+        credentialStore.saveConfig(updated)
+        _apiConfig.value = updated
+        _agentOrchestration.value = _agentOrchestration.value.copy(errorMessage = null)
+        _statusBanner.value = if (cleaned.isNotEmpty()) {
+            "Gemini API key encrypted & saved. Tap Analyze to run 11 AI Agents."
+        } else {
+            "Gemini API key cleared."
+        }
     }
 
     fun importGoogleServicesJson(rawJson: String) {

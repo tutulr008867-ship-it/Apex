@@ -346,3 +346,52 @@ fun PasteGoogleServicesJsonDialog(
         }
     )
 }
+
+@Composable
+fun EnterGeminiApiKeyDialog(
+    currentKey: String,
+    onDismiss: () -> Unit,
+    onConfirmKey: (String) -> Unit
+) {
+    var keyInput by remember(currentKey) { mutableStateOf(currentKey) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardNavy,
+        title = {
+            Text("Gemini API Key", color = TextPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Enter your own Gemini API key (e.g. from aistudio.google.com) to run the 11 AI Agents directly without google-services.json. Stored encrypted on this device.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = keyInput,
+                    onValueChange = { keyInput = it },
+                    label = { Text("Gemini API Key (AIza...)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("gemini_api_key_dialog_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirmKey(keyInput)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack),
+                modifier = Modifier.testTag("confirm_gemini_api_key_btn")
+            ) {
+                Text(if (keyInput.isBlank()) "Clear Key" else "Encrypt & Save", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}

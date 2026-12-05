@@ -397,6 +397,7 @@ fun SettingsAndConnectionsScreen(
     var stockKey by remember(apiConfig) { mutableStateOf(apiConfig.stockApiKey) }
     var stockSecret by remember(apiConfig) { mutableStateOf(apiConfig.stockApiSecret) }
     var tvEnabled by remember(apiConfig) { mutableStateOf(apiConfig.tradingViewWidgetEnabled) }
+    var geminiKey by remember(apiConfig) { mutableStateOf(apiConfig.geminiApiKey) }
     var showPasteFirebaseDialog by remember { mutableStateOf(false) }
 
     val jsonPickerLauncher = rememberLauncherForActivityResult(
@@ -448,9 +449,10 @@ fun SettingsAndConnectionsScreen(
             }
 
             item {
+                val aiReady = geminiKey.isNotBlank() || isFirebaseConfigured
                 TradingCard(
                     modifier = Modifier.fillMaxWidth(),
-                    borderColor = if (isFirebaseConfigured) BullGreenBright else BearRed
+                    borderColor = if (aiReady) BullGreenBright else BearRed
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -458,20 +460,28 @@ fun SettingsAndConnectionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Firebase AI Logic (11 Agents)", color = GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("11 AI Agents Engine", color = GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             LiveStatusDot(
-                                isLive = isFirebaseConfigured,
-                                label = if (isFirebaseConfigured) "Configured" else "Missing JSON"
+                                isLive = aiReady,
+                                label = when {
+                                    geminiKey.isNotBlank() -> "Gemini Key"
+                                    isFirebaseConfigured -> "Firebase Active"
+                                    else -> "Setup Needed"
+                                }
                             )
                         }
                         Text(
-                            text = if (isFirebaseConfigured) {
-                                "Firebase config is active for the 11 AI Trading Agents."
-                            } else {
-                                "This APK was built without app/google-services.json. Import or paste google-services.json to enable the 11 AI Agents."
-                            },
+                            text = "Optional Gemini API key (free at aistudio.google.com) lets the 11 AI Agents run without google-services.json, or import google-services.json below.",
                             color = TextSecondary,
                             fontSize = 11.sp
+                        )
+                        OutlinedTextField(
+                            value = geminiKey,
+                            onValueChange = { geminiKey = it },
+                            label = { Text("Gemini API Key (Optional, Encrypted)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("settings_gemini_api_key_input")
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -484,12 +494,12 @@ fun SettingsAndConnectionsScreen(
                             ) {
                                 Text("Pick JSON File", color = GoldPrimary, fontSize = 12.sp)
                             }
-                            Button(
+                            OutlinedButton(
                                 onClick = { showPasteFirebaseDialog = true },
                                 modifier = Modifier.weight(1f).testTag("settings_paste_firebase_json_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack)
+                                border = BorderStroke(1.dp, GoldPrimary)
                             ) {
-                                Text("Paste JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Paste JSON", color = GoldPrimary, fontSize = 12.sp)
                             }
                         }
                     }
@@ -613,7 +623,8 @@ fun SettingsAndConnectionsScreen(
                                 mt5BridgeToken = mt5Token,
                                 stockApiKey = stockKey,
                                 stockApiSecret = stockSecret,
-                                tradingViewWidgetEnabled = tvEnabled
+                                tradingViewWidgetEnabled = tvEnabled,
+                                geminiApiKey = geminiKey.trim()
                             )
                         )
                     },

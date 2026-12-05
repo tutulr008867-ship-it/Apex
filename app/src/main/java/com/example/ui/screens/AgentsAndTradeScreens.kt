@@ -69,6 +69,7 @@ import com.example.model.SignalAction
 import com.example.model.Timeframe
 import com.example.model.TradingEnvironment
 import com.example.ui.components.AppRoutes
+import com.example.ui.components.EnterGeminiApiKeyDialog
 import com.example.ui.components.LiveStatusDot
 import com.example.ui.components.MiniSparklineChart
 import com.example.ui.components.MonoValueText
@@ -99,14 +100,17 @@ fun ElevenAiAgentsScreen(
     selectedSymbol: String,
     selectedTimeframe: Timeframe,
     isEmergencyStopped: Boolean,
+    currentGeminiApiKey: String = "",
     onBack: () -> Unit,
     onRunElevenAgents: (String, Timeframe) -> Unit,
     onEmergencyStopAll: () -> Unit,
+    onSaveGeminiApiKey: (String) -> Unit = {},
     onImportGoogleServicesJson: (String) -> Unit = {},
     onImportGoogleServicesUri: (Uri) -> Unit = {}
 ) {
     var expandedAgentIndex by remember { mutableStateOf<Int?>(AgentRole.CHIEF_AI.index) }
     var showPasteJsonDialog by remember { mutableStateOf(false) }
+    var showGeminiKeyDialog by remember { mutableStateOf(false) }
     val jsonPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -119,6 +123,14 @@ fun ElevenAiAgentsScreen(
         PasteGoogleServicesJsonDialog(
             onDismiss = { showPasteJsonDialog = false },
             onConfirmJson = onImportGoogleServicesJson
+        )
+    }
+
+    if (showGeminiKeyDialog) {
+        EnterGeminiApiKeyDialog(
+            currentKey = currentGeminiApiKey,
+            onDismiss = { showGeminiKeyDialog = false },
+            onConfirmKey = onSaveGeminiApiKey
         )
     }
 
@@ -172,13 +184,23 @@ fun ElevenAiAgentsScreen(
         }
 
         if (state.errorMessage != null) {
-            val isMissingFirebase = state.errorMessage.contains("google-services.json", ignoreCase = true)
+            val needsAuthSetup = state.errorMessage.contains("google-services.json", ignoreCase = true) ||
+                state.errorMessage.contains("Gemini API", ignoreCase = true) ||
+                state.errorMessage.contains("App Check", ignoreCase = true) ||
+                state.errorMessage.contains("403", ignoreCase = true)
             item {
                 TradingCard(modifier = Modifier.fillMaxWidth(), borderColor = BearRed, containerColor = BearRedContainer) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AI Agent Error", color = BearRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(state.errorMessage, color = TextPrimary, fontSize = 12.sp)
-                        if (isMissingFirebase) {
+                        if (needsAuthSetup) {
+                            Button(
+                                onClick = { showGeminiKeyDialog = true },
+                                modifier = Modifier.fillMaxWidth().testTag("agents_enter_gemini_key_btn"),
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack)
+                            ) {
+                                Text("Enter Gemini API Key (No JSON Needed)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -190,12 +212,12 @@ fun ElevenAiAgentsScreen(
                                 ) {
                                     Text("Pick JSON File", color = GoldPrimary, fontSize = 12.sp)
                                 }
-                                Button(
+                                OutlinedButton(
                                     onClick = { showPasteJsonDialog = true },
                                     modifier = Modifier.weight(1f).testTag("agents_paste_json_btn"),
-                                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = BgBlack)
+                                    border = BorderStroke(1.dp, GoldPrimary)
                                 ) {
-                                    Text("Paste JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Paste JSON", color = GoldPrimary, fontSize = 12.sp)
                                 }
                             }
                         }

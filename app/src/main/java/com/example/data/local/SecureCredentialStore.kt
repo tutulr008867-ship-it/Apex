@@ -78,6 +78,7 @@ class SecureCredentialStore(context: Context) {
             .putString(K_STOCK_KEY, encrypt(config.stockApiKey))
             .putString(K_STOCK_SECRET, encrypt(config.stockApiSecret))
             .putBoolean(K_TRADINGVIEW, config.tradingViewWidgetEnabled)
+            .putString(K_GEMINI_KEY, encrypt(config.geminiApiKey.trim()))
             .apply()
     }
 
@@ -92,7 +93,8 @@ class SecureCredentialStore(context: Context) {
             stockBrokerProvider = prefs.getString(K_STOCK_PROVIDER, "Alpaca / Polygon").orEmpty(),
             stockApiKey = decrypt(prefs.getString(K_STOCK_KEY, "").orEmpty()),
             stockApiSecret = decrypt(prefs.getString(K_STOCK_SECRET, "").orEmpty()),
-            tradingViewWidgetEnabled = prefs.getBoolean(K_TRADINGVIEW, true)
+            tradingViewWidgetEnabled = prefs.getBoolean(K_TRADINGVIEW, true),
+            geminiApiKey = decrypt(prefs.getString(K_GEMINI_KEY, "").orEmpty())
         )
     }
 
@@ -112,5 +114,6 @@ class SecureCredentialStore(context: Context) {
         private const val K_STOCK_KEY = "stock_key"
         private const val K_STOCK_SECRET = "stock_secret"
         private const val K_TRADINGVIEW = "tv_enabled"
+        private const val K_GEMINI_KEY = "gemini_api_key"
     }
 }

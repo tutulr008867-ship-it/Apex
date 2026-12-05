@@ -240,9 +240,11 @@ fun TradingCommandApp(
                         selectedSymbol = selectedSymbol,
                         selectedTimeframe = selectedTimeframe,
                         isEmergencyStopped = persistedState.isEmergencyStopped,
+                        currentGeminiApiKey = apiConfig.geminiApiKey,
                         onBack = { navController.popBackStack() },
                         onRunElevenAgents = { sym, tf -> viewModel.runElevenAiAgents(sym, tf) },
                         onEmergencyStopAll = { viewModel.triggerEmergencyStopAll() },
+                        onSaveGeminiApiKey = { viewModel.saveGeminiApiKey(it) },
                         onImportGoogleServicesJson = { viewModel.importGoogleServicesJson(it) },
                         onImportGoogleServicesUri = { viewModel.importGoogleServicesFromUri(it) }
                     )

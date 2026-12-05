@@ -307,7 +307,8 @@ data class ApiConnectionConfig(
     val stockBrokerProvider: String = "Alpaca / Polygon",
     val stockApiKey: String = "",
     val stockApiSecret: String = "",
-    val tradingViewWidgetEnabled: Boolean = true
+    val tradingViewWidgetEnabled: Boolean = true,
+    val geminiApiKey: String = ""
 )
 
 data class ApiHealthStatus(

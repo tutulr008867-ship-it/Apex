@@ -135,4 +135,33 @@ class ExampleRobolectricTest {
     assertEquals("synthetic-test-placeholder-key", parsed.apiKey)
     assertEquals("1234567890", parsed.gcmSenderId)
   }
+
+  @Test
+  fun directGeminiRestHelpers_buildSchemaAndExtractText() {
+    val reqBody = com.example.ai.AgentOrchestratorRepository.buildDirectGeminiRequestJson(
+      prompt = "Analyze BTCUSDT",
+      thinkingLevel = "LOW"
+    )
+    val reqJson = org.json.JSONObject(reqBody)
+    val genConfig = reqJson.getJSONObject("generationConfig")
+    assertEquals("application/json", genConfig.getString("responseMimeType"))
+    assertEquals("LOW", genConfig.getJSONObject("thinkingConfig").getString("thinkingLevel"))
+
+    val respPayload = """
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                { "thought": true, "text": "internal thought" },
+                { "text": "{\"finalAction\":\"BUY\",\"finalConfidence\":78}" }
+              ]
+            }
+          }
+        ]
+      }
+    """.trimIndent()
+    val extracted = com.example.ai.AgentOrchestratorRepository.extractDirectGeminiResponseText(respPayload)
+    assertEquals("{\"finalAction\":\"BUY\",\"finalConfidence\":78}", extracted)
+  }
 }
