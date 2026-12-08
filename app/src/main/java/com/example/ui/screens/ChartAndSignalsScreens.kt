@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.market.InstrumentCatalog
+import com.example.model.IndicatorCategory
 import com.example.model.MarketQuote
 import com.example.model.SignalAction
 import com.example.model.Timeframe
@@ -108,6 +109,9 @@ fun LiveTradingChartScreen(
     var showBollinger by remember { mutableStateOf(false) }
     var showVwap by remember { mutableStateOf(true) }
     var showFib by remember { mutableStateOf(false) }
+    var showEma26 by remember { mutableStateOf(true) }
+    var showSupertrend by remember { mutableStateOf(false) }
+    var selectedIndicatorCategory by remember { mutableStateOf<IndicatorCategory?>(null) }
 
     val quote = quotes[selectedSymbol]
     val spec = InstrumentCatalog.find(selectedSymbol)
@@ -316,23 +320,27 @@ fun LiveTradingChartScreen(
                     TradingCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             // Overlay toggles
-                            Row(
+                            LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                IndicatorToggleChip("EMA 9/21", true) {}
-                                IndicatorToggleChip("BB", showBollinger) { showBollinger = !showBollinger }
-                                IndicatorToggleChip("VWAP", showVwap) { showVwap = !showVwap }
-                                IndicatorToggleChip("Fib", showFib) { showFib = !showFib }
+                                item { IndicatorToggleChip("EMA 9/21", true) {} }
+                                item { IndicatorToggleChip("EMA 26", showEma26) { showEma26 = !showEma26 } }
+                                item { IndicatorToggleChip("Supertrend", showSupertrend) { showSupertrend = !showSupertrend } }
+                                item { IndicatorToggleChip("BB", showBollinger) { showBollinger = !showBollinger } }
+                                item { IndicatorToggleChip("VWAP", showVwap) { showVwap = !showVwap } }
+                                item { IndicatorToggleChip("Fib", showFib) { showFib = !showFib } }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             CandlestickProChart(
                                 bars = chartState.bars,
                                 technical = tech,
                                 showEma = true,
+                                showEma26 = showEma26,
                                 showBollinger = showBollinger,
                                 showVwap = showVwap,
                                 showFib = showFib,
+                                showSupertrend = showSupertrend,
                                 decimals = spec.decimals,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -373,15 +381,84 @@ fun LiveTradingChartScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Full 15-Indicator Technical Matrix
-                    TradingCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Advanced Technical Matrix", color = GoldPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            TechRow("EMA200 / SMA50", "${formatPrice(selectedSymbol, tech.ema200)} / ${formatPrice(selectedSymbol, tech.sma50)}")
-                            TechRow("Stoch %K/%D • ADX", "${"%.1f".format(tech.stochK)}/${"%.1f".format(tech.stochD)} • ADX ${"%.1f".format(tech.adx14)}")
-                            TechRow("ATR(14) • VWAP", "${formatPrice(selectedSymbol, tech.atr14)} • ${formatPrice(selectedSymbol, tech.vwap)}")
-                            TechRow("Pattern", tech.candlestickPattern)
-                            TechRow("Structure", tech.marketStructure)
+                    // Full 26-Indicator Technical Matrix
+                    val bullCount = tech.indicators.count { it.signal == SignalAction.BUY }
+                    val bearCount = tech.indicators.count { it.signal == SignalAction.SELL }
+                    val holdCount = tech.indicators.count { it.signal == SignalAction.HOLD || it.signal == SignalAction.NO_TRADE }
+                    val filteredIndicators = if (selectedIndicatorCategory == null) {
+                        tech.indicators
+                    } else {
+                        tech.indicators.filter { it.category == selectedIndicatorCategory }
+                    }
+                    TradingCard(modifier = Modifier.fillMaxWidth().testTag("indicators_26_matrix_card")) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${tech.indicators.size}-Indicator Technical Matrix",
+                                    color = GoldPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    "$bullCount BUY • $bearCount SELL • $holdCount HOLD",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    IndicatorToggleChip(
+                                        label = "All (${tech.indicators.size})",
+                                        active = selectedIndicatorCategory == null
+                                    ) { selectedIndicatorCategory = null }
+                                }
+                                items(IndicatorCategory.entries) { cat ->
+                                    IndicatorToggleChip(
+                                        label = cat.label,
+                                        active = selectedIndicatorCategory == cat
+                                    ) { selectedIndicatorCategory = cat }
+                                }
+                            }
+
+                            filteredIndicators.forEach { item ->
+                                val sigColor = when (item.signal) {
+                                    SignalAction.BUY -> BullGreenBright
+                                    SignalAction.SELL -> BearRed
+                                    else -> GoldPrimary
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${item.index}. ${item.name}",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = item.valueText,
+                                        color = TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(end = 6.dp)
+                                    )
+                                    Text(
+                                        text = item.signal.label,
+                                        color = sigColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
                             TechRow("Liquidity", tech.liquidityZone)
                             TechRow("Volume", tech.volumeProfile)
                             TechRow("Support / Resist", "${tech.supportLevels.firstOrNull()?.let { formatPrice(selectedSymbol, it) } ?: "-"} / ${tech.resistanceLevels.firstOrNull()?.let { formatPrice(selectedSymbol, it) } ?: "-"}")

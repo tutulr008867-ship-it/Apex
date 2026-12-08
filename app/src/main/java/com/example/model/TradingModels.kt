@@ -102,6 +102,22 @@ data class MarketQuote(
     val isTickUp: Boolean get() = lastPrice >= previousPrice
 }
 
+enum class IndicatorCategory(val label: String) {
+    TREND("Trend"),
+    MOMENTUM("Momentum"),
+    VOLATILITY("Volatility"),
+    VOLUME("Volume"),
+    STRUCTURE("Structure")
+}
+
+data class TechnicalIndicatorItem(
+    val index: Int,
+    val name: String,
+    val category: IndicatorCategory,
+    val valueText: String,
+    val signal: SignalAction
+)
+
 data class TechnicalSnapshot(
     val symbol: String,
     val timeframe: Timeframe,
@@ -116,10 +132,12 @@ data class TechnicalSnapshot(
     val macdHistSeries: List<Double>,
     val ema9Series: List<Double>,
     val ema21Series: List<Double>,
+    val ema26Series: List<Double> = emptyList(),
     val ema50Series: List<Double>,
     val ema200: Double,
     val sma20: Double,
     val sma50: Double,
+    val sma100: Double = 0.0,
     val bbUpper: Double,
     val bbMiddle: Double,
     val bbLower: Double,
@@ -128,6 +146,31 @@ data class TechnicalSnapshot(
     val stochK: Double,
     val stochD: Double,
     val adx14: Double,
+    val cci20: Double = 0.0,
+    val williamsR14: Double = -50.0,
+    val mfi14: Double = 50.0,
+    val obvBullish: Boolean = true,
+    val roc12: Double = 0.0,
+    val stochRsi14: Double = 50.0,
+    val supertrendLevel: Double = 0.0,
+    val supertrendBullish: Boolean = true,
+    val ichimokuTenkan: Double = 0.0,
+    val ichimokuKijun: Double = 0.0,
+    val ichimokuSpanA: Double = 0.0,
+    val ichimokuSpanB: Double = 0.0,
+    val ichimokuBias: String = "Neutral",
+    val parabolicSar: Double = 0.0,
+    val parabolicSarBullish: Boolean = true,
+    val cmf20: Double = 0.0,
+    val keltnerUpper: Double = 0.0,
+    val keltnerLower: Double = 0.0,
+    val donchianUpper: Double = 0.0,
+    val donchianLower: Double = 0.0,
+    val momentum10: Double = 0.0,
+    val pivotP: Double = 0.0,
+    val pivotR1: Double = 0.0,
+    val pivotS1: Double = 0.0,
+    val indicators: List<TechnicalIndicatorItem> = emptyList(),
     val fibLevels: Map<String, Double>,
     val supportLevels: List<Double>,
     val resistanceLevels: List<Double>,

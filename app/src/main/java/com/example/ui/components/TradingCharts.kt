@@ -112,9 +112,11 @@ fun CandlestickProChart(
     bars: List<CandleBar>,
     technical: TechnicalSnapshot,
     showEma: Boolean = true,
+    showEma26: Boolean = false,
     showBollinger: Boolean = false,
     showVwap: Boolean = false,
     showFib: Boolean = false,
+    showSupertrend: Boolean = false,
     decimals: Int = 2,
     modifier: Modifier = Modifier
         .fillMaxWidth()
@@ -129,6 +131,7 @@ fun CandlestickProChart(
         val slice = bars.subList(startIdx, bars.size)
         val ema9Slice = technical.ema9Series.takeLast(visibleCount)
         val ema21Slice = technical.ema21Series.takeLast(visibleCount)
+        val ema26Slice = technical.ema26Series.takeLast(visibleCount)
 
         val axisWidth = 62.dp.toPx()
         val chartW = (size.width - axisWidth).coerceAtLeast(40f)
@@ -186,6 +189,14 @@ fun CandlestickProChart(
         if (showVwap) {
             drawLine(PurpleAccent.copy(alpha = 0.8f), Offset(0f, yFor(technical.vwap)), Offset(chartW, yFor(technical.vwap)), 1.4.dp.toPx())
         }
+        if (showSupertrend && technical.supertrendLevel > 0.0) {
+            val stColor = if (technical.supertrendBullish) BullGreenBright else BearRed
+            val stY = yFor(technical.supertrendLevel)
+            if (stY in 0f..chartH) {
+                val dashSt = PathEffect.dashPathEffect(floatArrayOf(10f, 5f), 0f)
+                drawLine(stColor.copy(alpha = 0.85f), Offset(0f, stY), Offset(chartW, stY), 1.5.dp.toPx(), pathEffect = dashSt)
+            }
+        }
         if (showFib) {
             technical.fibLevels.forEach { (_, lvl) ->
                 val fy = yFor(lvl)
@@ -237,6 +248,15 @@ fun CandlestickProChart(
             }
             drawPath(p9, color = ElectricBlue, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
             drawPath(p21, color = GoldPrimary, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
+        }
+        if (showEma26 && ema26Slice.size == visibleCount) {
+            val p26 = Path()
+            for (i in 0 until visibleCount) {
+                val cx = i * stepW + stepW / 2f
+                val y26 = yFor(ema26Slice[i])
+                if (i == 0) p26.moveTo(cx, y26) else p26.lineTo(cx, y26)
+            }
+            drawPath(p26, color = CyanAccent, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
         }
 
         // Live Current Price Tag Pill on right axis

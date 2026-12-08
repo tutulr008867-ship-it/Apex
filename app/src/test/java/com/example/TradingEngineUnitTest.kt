@@ -53,6 +53,16 @@ class TradingEngineUnitTest {
         assertTrue(snapshot.consensusConfidence in 35..95)
         assertEquals(5, snapshot.fibLevels.size)
         assertTrue(snapshot.riskRewardRatio >= 1.2)
+        assertEquals(26, snapshot.indicators.size)
+        assertEquals((1..26).toList(), snapshot.indicators.map { it.index })
+        assertTrue(snapshot.ema26Series.size == bars.size)
+        assertTrue(snapshot.williamsR14 in -100.0..0.0)
+        assertTrue(snapshot.mfi14 in 0.0..100.0)
+        assertTrue(snapshot.stochRsi14 in 0.0..100.0)
+        assertTrue(snapshot.cmf20 in -1.0..1.0)
+        assertTrue(snapshot.keltnerUpper > snapshot.keltnerLower)
+        assertTrue(snapshot.donchianUpper >= snapshot.donchianLower)
+        assertTrue(snapshot.pivotR1 > snapshot.pivotP && snapshot.pivotP > snapshot.pivotS1)
     }
 
     @Test
